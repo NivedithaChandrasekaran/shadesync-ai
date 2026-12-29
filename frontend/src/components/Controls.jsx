@@ -1,0 +1,185 @@
+import React, { useEffect, useState, useRef } from "react";
+import { UploadCloud, Trash2 } from "lucide-react";
+import { api, connected } from "../services/api";
+export function Notice({ children }) {
+  return !connected && <p className="notice">{children}</p>;
+}
+export function Budget({ budget, setBudget }) {
+  return (
+    <fieldset>
+      <legend>Maximum budget</legend>
+      <div className="flex gap-2 flex-wrap">
+        {[500, 1000, 1500, 2000].map((v) => (
+          <button
+            type="button"
+            className="chip"
+            key={v}
+            aria-pressed={Number(budget) === v}
+            onClick={() => setBudget(String(v))}
+          >
+            ₹{v.toLocaleString("en-IN")}
+          </button>
+        ))}
+      </div>
+      <label>
+        Custom budget (₹)
+        <input
+          type="number"
+          min="1"
+          max="1000000"
+          step="1"
+          value={budget}
+          placeholder="Enter amount"
+          required
+          onChange={(e) => setBudget(e.target.value)}
+        />
+      </label>
+    </fieldset>
+  );
+}
+export function usePreview(file) {
+  const [url, set] = useState(undefined);
+  useEffect(() => {
+    if (!file) {
+      set(undefined);
+      return;
+    }
+    const src = URL.createObjectURL(file);
+    set(src);
+    return () => URL.revokeObjectURL(src);
+  }, [file]);
+  return url;
+}
+export function Photo({ photo, setPhoto }) {
+  const url = usePreview(photo),
+    seq = useRef(0);
+  const [error, setError] = useState("");
+  async function load(file) {
+    const id = ++seq.current;
+    setError("");
+    if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type))
+      return setError("Choose a JPEG, PNG or WebP image.");
+    if (file.size > 10 * 1024 * 1024)
+      return setError("Choose a file up to 10 MB.");
+    try {
+      const bitmap = await createImageBitmap(file);
+      const tooLarge = bitmap.width * bitmap.height > 20000000;
+      bitmap.close();
+      if (id !== seq.current) return;
+      if (tooLarge) return setError("Choose a photo up to 20 megapixels.");
+      setPhoto(file);
+    } catch {
+      if (id === seq.current)
+        setError("Cannot read this photo. Try another file.");
+    }
+  }
+  return (
+    <div>
+      <h3>Your photograph</h3>
+      <p>
+        Face the camera in neutral daylight. Keep your face visible and avoid
+        heavy makeup, filters, coloured light and strong shadows.
+      </p>
+      {photo ? (
+        <>
+          <img className="preview" src={url} alt="Your selected photograph" />
+          <button
+            className="textBtn"
+            type="button"
+            onClick={() => {
+              seq.current++;
+              setPhoto(null);
+            }}
+          >
+            <Trash2 size={16} /> Remove photo
+          </button>
+        </>
+      ) : (
+        <label
+          className="drop"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            load(e.dataTransfer.files[0]);
+          }}
+        >
+          <UploadCloud size={32} />
+          Drop a photo here<span>JPG, PNG or WebP · Up to 10 MB</span>
+          <span className="btn outlineBtn">Browse files</span>
+          <input
+            type="file"
+            className="sr-only"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => {
+              if (e.target.files.length) load(e.target.files[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+export function Picker({ choice, setChoice }) {
+  const [lists, set] = useState([[], [], []]),
+    [error, fail] = useState("");
+  const { brand, foundation, shade } = choice;
+  useEffect(() => {
+    if (!connected) return;
+    let active = true;
+    fail("");
+    const paths = [
+      "/brands",
+      brand && "/foundations?brandId=" + encodeURIComponent(brand),
+      foundation &&
+        "/foundations/" + encodeURIComponent(foundation) + "/shades",
+    ];
+    set([[], [], []]);
+    Promise.all(paths.map((path) => (path ? api(path) : [])))
+      .then((items) => {
+        if (active) set(items);
+      })
+      .catch((e) => {
+        if (active) fail(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [brand, foundation]);
+  return (
+    <div>
+      {["Brand", "Foundation", "Shade"].map((name, i) => (
+        <label key={name}>
+          {name}
+          <select
+            required
+            disabled={!lists[i].length}
+            value={[brand, foundation, shade][i] || ""}
+            onChange={(e) => {
+              let v = e.target.value;
+              setChoice(
+                [
+                  { brand: v },
+                  { brand, foundation: v },
+                  { brand, foundation, shade: v },
+                ][i],
+              );
+            }}
+          >
+            <option value="">Choose {name.toLowerCase()}</option>
+            {lists[i].map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} {x.code}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {error && <p role="alert">{error}</p>}
+      <Notice>
+        Verified shades will appear when the catalogue is connected.
+      </Notice>
+    </div>
+  );
+}
