@@ -75,7 +75,7 @@ test("Isolated route fixtures for account, admin, conversion and comparison", as
         contentType: "image/webp",
       });
     const values = {
-      "/auth/me": null,
+      "/auth/session": null,
       "/auth/register": {
         id: "test",
         name: "Test",
@@ -84,6 +84,8 @@ test("Isolated route fixtures for account, admin, conversion and comparison", as
         maxBudgetPaise: 50000,
       },
       "/users/saved/foundations": [],
+      "/users/saved/shades": [],
+      "/analysis/history": [],
       "/tryon/history": [],
       "/admin/brands": [],
       "/shades/convert": {
@@ -99,7 +101,9 @@ test("Isolated route fixtures for account, admin, conversion and comparison", as
       },
       "/brands": [{ id: "b", name: "Test brand" }],
       "/foundations": [{ id: "f", name: "Test product" }],
-      "/foundations/f/shades": [{ id: "s", name: "Test shade" }],
+      "/foundations/f/shades": [
+        { id: "s", name: "Test shade", protocol: "D65-2" },
+      ],
     };
     return route.fulfill({ json: { data: values[key] ?? null } });
   });

@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: shadesync-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /health/ready
+    autoDeployTrigger: "off"
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: VISION_TOKEN
+        generateValue: true
+      - key: PROXY_HOPS
+        value: "1"

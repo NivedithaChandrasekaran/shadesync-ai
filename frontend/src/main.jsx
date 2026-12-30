@@ -37,7 +37,9 @@ function App() {
     [user, setUser] = useState(null),
     [photo, setPhoto] = useState(null),
     [budget, setBudget] = useState(() => sessionStorage.budget || ""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [sessionAttempt, retry] = useState(0),
+    [loading, setLoading] = useState(connected);
   useEffect(() => {
     toggle(false);
     window.scrollTo(0, 0);
@@ -46,14 +48,18 @@ function App() {
       " | ShadeSync AI";
   }, [pathname]);
   useEffect(() => {
-    if (connected)
-      api("/auth/me")
+    if (connected) {
+      setLoading(true);
+      setError("");
+      api("/auth/session")
         .then((u) => {
           setUser(u);
           if (u?.maxBudgetPaise) setBudget(String(u.maxBudgetPaise / 100));
         })
-        .catch((e) => setError(e.message));
-  }, []);
+        .catch((e) => setError(e.message))
+        .finally(() => setLoading(false));
+    }
+  }, [sessionAttempt]);
   useEffect(() => {
     sessionStorage.budget = budget;
   }, [budget]);
@@ -87,38 +93,51 @@ function App() {
           </div>
         </div>
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          <button className="textBtn" onClick={() => retry(sessionAttempt + 1)}>
+            Retry connection
+          </button>
+        </p>
+      )}
       <main>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          {["find", "convert", "try-on"].map((mode) => (
+        {loading ? (
+          <p className="wrap" role="status">
+            Loading account…
+          </p>
+        ) : (
+          <Routes>
+            <Route path="/" element={<Home />} />
+            {["find", "convert", "try-on"].map((mode) => (
+              <Route
+                key={mode}
+                path={"/" + mode}
+                element={<Studio key={mode} mode={mode} {...props} />}
+              />
+            ))}
+            {["login", "register", "profile"].map((mode) => (
+              <Route
+                key={mode}
+                path={"/" + mode}
+                element={<Account mode={mode} key={mode} {...props} />}
+              />
+            ))}
+            <Route path="/recommendations" element={<History user={user} />} />
+            <Route path="/admin" element={<Admin user={user} />} />
             <Route
-              key={mode}
-              path={"/" + mode}
-              element={<Studio key={mode} mode={mode} {...props} />}
+              path="*"
+              element={
+                <section className="wrap">
+                  <h1>Page not found</h1>
+                  <Link className="btn" to="/">
+                    Go home
+                  </Link>
+                </section>
+              }
             />
-          ))}
-          {["login", "register", "profile"].map((mode) => (
-            <Route
-              key={mode}
-              path={"/" + mode}
-              element={<Account mode={mode} key={mode} {...props} />}
-            />
-          ))}
-          <Route path="/recommendations" element={<History user={user} />} />
-          <Route path="/admin" element={<Admin user={user} />} />
-          <Route
-            path="*"
-            element={
-              <section className="wrap">
-                <h1>Page not found</h1>
-                <Link className="btn" to="/">
-                  Go home
-                </Link>
-              </section>
-            }
-          />
-        </Routes>
+          </Routes>
+        )}
       </main>
       <footer>
         <div className="wrap flex flex-wrap items-center justify-between gap-5">

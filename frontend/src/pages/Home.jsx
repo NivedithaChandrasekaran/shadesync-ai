@@ -51,11 +51,11 @@ const faq = [
   ],
   [
     "Where does my photo go?",
-    "In this frontend preview your photo stays in this tab. Remove it in either photo studio or reload the page to clear it.",
+    "Your photo stays in this tab until you agree to temporary processing and submit it. Remove it or reload to clear the local copy. The server discards the original. If you choose Save to profile, the simulated image stays in your account until you delete it.",
   ],
   [
     "Can I shop for a shade here?",
-    "Shopping will be available for verified shade listings only. Check the selected shade and final price on Amazon India before ordering.",
+    "Buy now appears only for verified, in-stock Amazon India listings checked within 24 hours. Check the selected shade and final price on Amazon India before ordering.",
   ],
 ];
 export default function Home() {

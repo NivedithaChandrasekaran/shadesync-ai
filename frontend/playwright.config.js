@@ -9,6 +9,9 @@ export default defineConfig({
   webServer: [4310, 4311].map((port) => ({
     command: "npm run dev -- --host 127.0.0.1 --strictPort --port " + port,
     port,
-    env: { VITE_API_BASE: port === 4311 ? "/api" : "" },
+    env: {
+      VITE_MATCHING_ENABLED: "true",
+      VITE_API_BASE: port === 4311 ? "/api" : "",
+    },
   })),
 });

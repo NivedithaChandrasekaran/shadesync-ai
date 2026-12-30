@@ -1,8 +1,68 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, connected } from "../services/api";
-import { Notice, Budget } from "../components/Controls";
+import { Notice, Budget, usePreview } from "../components/Controls";
 import { Results } from "./Studio";
+function SavedPreview({ row }) {
+  const [image, set] = useState(null),
+    [message, tell] = useState("");
+  const url = usePreview(image);
+  return (
+    <>
+      <p>
+        Visual simulation · {row.coverage} coverage ·{" "}
+        {new Date(row.createdAt).toLocaleDateString("en-IN")}
+      </p>
+      {url ? (
+        <img className="preview" src={url} alt="Saved try-on" />
+      ) : (
+        <button
+          className="textBtn"
+          onClick={async () => {
+            try {
+              set(await api("/tryon/" + row.id));
+            } catch (e) {
+              tell(e.message);
+            }
+          }}
+        >
+          View preview
+        </button>
+      )}
+      {message && <p role="alert">{message}</p>}
+    </>
+  );
+}
+function RefreshRun({ run }) {
+  const [result, show] = useState(null),
+    [message, tell] = useState(""),
+    [busy, wait] = useState(false);
+  async function refresh() {
+    wait(true);
+    tell("");
+    show(null);
+    try {
+      show(await api("/recommendations/budget?runId=" + run.id));
+    } catch (e) {
+      tell(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div>
+      <p>
+        Original budget ₹{run.maxBudgetPaise / 100} · {run.ranked.length} saved
+        comparisons
+      </p>
+      <button className="textBtn" disabled={busy} onClick={refresh}>
+        {busy ? "Checking offers…" : "Refresh with my profile budget"}
+      </button>
+      {message && <p role="alert">{message}</p>}
+      {result && <Results result={result} />}
+    </div>
+  );
+}
 function Records({ path }) {
   const [rows, set] = useState([]),
     [msg, tell] = useState("Loading…");
@@ -26,12 +86,50 @@ function Records({ path }) {
       {rows.map((x) => (
         <details key={x.id}>
           <summary>{x.name || x.createdAt}</summary>
-          {x.withinBudget ? (
+          {x.ranked ? (
+            <RefreshRun run={x} />
+          ) : x.lab ? (
+            <p>
+              {x.depth} · {x.undertone} · Lab {x.lab.join(", ")}
+            </p>
+          ) : x.withinBudget ? (
             <Results result={x} />
-          ) : x.previewUrl ? (
-            <img className="preview" src={x.previewUrl} alt="Saved try-on" />
+          ) : path === "/tryon/history" ? (
+            <SavedPreview row={x} />
           ) : (
             <p>{x.description || x.shadeName}</p>
+          )}
+          {(path.startsWith("/users/saved") || path.endsWith("/history")) && (
+            <button
+              className="textBtn"
+              onClick={async () => {
+                try {
+                  if (
+                    path === "/tryon/history" &&
+                    !confirm("Permanently delete this preview?")
+                  )
+                    return;
+                  if (
+                    path === "/analysis/history" &&
+                    !confirm("Delete this analysis and its recommendations?")
+                  )
+                    return;
+                  await api(path + "/" + x.id, "DELETE");
+                  set(rows.filter((row) => row.id !== x.id));
+                  if (rows.length === 1) tell("Nothing saved yet.");
+                } catch (e) {
+                  tell(e.message);
+                }
+              }}
+            >
+              {path === "/tryon/history"
+                ? "Delete preview"
+                : path === "/analysis/history"
+                  ? "Delete analysis"
+                  : path === "/recommendations/history"
+                    ? "Remove recommendation"
+                    : "Remove"}
+            </button>
           )}
         </details>
       ))}
@@ -75,6 +173,7 @@ export function Account({ mode, user, setUser, setPhoto, budget, setBudget }) {
       return;
     }
     const values = Object.fromEntries(new FormData(e.currentTarget));
+    if (profile) values.keepHistory = values.keepHistory === "on";
     if (mode !== "login") values.maxBudgetPaise = +budget * 100;
     wait(true);
     try {
@@ -163,6 +262,16 @@ export function Account({ mode, user, setUser, setPhoto, budget, setBudget }) {
           </fieldset>
         )}
         {mode !== "login" && <Budget budget={budget} setBudget={setBudget} />}
+        {profile && user && (
+          <label className="check">
+            <input
+              type="checkbox"
+              name="keepHistory"
+              defaultChecked={user.keepHistory}
+            />
+            Keep future shade analysis and recommendation history
+          </label>
+        )}
         {!profile && (
           <Notice>
             Account services are offline. Sign-in and registration will open
@@ -189,6 +298,10 @@ export function Account({ mode, user, setUser, setPhoto, budget, setBudget }) {
         <>
           <h3>Saved foundations</h3>
           <Records path="/users/saved/foundations" />
+          <h3>Previous analyses</h3>
+          <Records path="/analysis/history" />
+          <h3>Saved shades</h3>
+          <Records path="/users/saved/shades" />
           <h3>Saved previews</h3>
           <Records path="/tryon/history" />
           <button className="textBtn" onClick={() => exit(false)}>
@@ -206,8 +319,10 @@ const resources = {
   brands: "name logo description country website",
   foundations:
     "brandId name formula type finish coverage size pricePaise image",
-  shades: "foundationId name code undertone depth rgb lab source verification",
-  offers: "shadeId url asin pricePaise availability checkedAt verification",
+  shades:
+    "foundationId name code undertone depth rgb lab protocol source verification",
+  offers:
+    "shadeId url asin pricePaise availability checkedAt evidence verification",
   mappings:
     "sourceShadeId targetShadeId deltaE compatibility source verification",
   feedback: "",
@@ -216,17 +331,63 @@ export function Admin({ user }) {
   const [kind, select] = useState("brands"),
     [id, pick] = useState(""),
     [list, set] = useState([]),
+    [references, setReferences] = useState(null),
     [msg, tell] = useState(""),
     [rev, reload] = useState(0);
   const path = "/admin/" + kind;
+  const options = {
+    protocol: ["unknown", "D65-2"],
+    verification: ["pending", "verified", "rejected"],
+    availability: ["unknown", "in_stock", "out_of_stock"],
+  };
+  const hints = {
+    rgb: "R,G,B",
+    lab: "L,a,b",
+    checkedAt: "UTC, e.g. 2026-01-15T12:00:00Z",
+    url: "https://www.amazon.in/dp/ASIN",
+    evidence: "Listing title, selected shade, size and price source",
+  };
+  const selected = list.find((x) => x.id === id);
   useEffect(() => {
     if (user?.role !== "admin") return;
     let active = true;
-    api(path)
-      .then((data) => {
-        if (active) set(data);
-      })
-      .catch((e) => tell(e.message));
+    setReferences(null);
+    async function load() {
+      const [records, shades, products, brands] = await Promise.all([
+        api(path),
+        ...(["mappings", "offers"].includes(kind)
+          ? ["shades", "foundations", "brands"].map((k) => api("/admin/" + k))
+          : []),
+      ]);
+      if (!active) return;
+      if (shades) {
+        const brandNames = new Map(brands.map((b) => [b.id, b.name]));
+        const lines = new Map(
+          products.map((p) => [
+            p.id,
+            [brandNames.get(p.brandId), p.name, p.size].join(" · "),
+          ]),
+        );
+        setReferences(
+          new Map(
+            shades.map((x) => [
+              x.id,
+              [
+                lines.get(x.foundationId),
+                x.name,
+                x.code,
+                x.protocol,
+                x.verification,
+              ].join(" · "),
+            ]),
+          ),
+        );
+      }
+      set(records);
+    }
+    load().catch((e) => {
+      if (active) tell(e.message);
+    });
     return () => {
       active = false;
     };
@@ -241,6 +402,10 @@ export function Admin({ user }) {
   async function save(e) {
     e.preventDefault();
     const fields = Object.fromEntries(new FormData(e.currentTarget));
+    if (kind === "offers") {
+      fields.variantConfirmed = fields.variantConfirmed === "on";
+      if (!fields.evidence) delete fields.evidence;
+    }
     try {
       await api(path + (id ? "/" + id : ""), id ? "PUT" : "POST", fields);
       tell("Saved.");
@@ -269,21 +434,69 @@ export function Admin({ user }) {
           ))}
         </select>
       </label>
+      {id && (
+        <p>
+          Record ID · <code>{id}</code>
+        </p>
+      )}
       {kind === "feedback" ? (
         list.map((x) => (
           <p key={x.id}>
-            {x.rating} · {x.description}
+            {x.rating} · {x.description} · {x.status}
+            {x.status === "new" && (
+              <button
+                className="textBtn"
+                onClick={async () => {
+                  try {
+                    await api(path + "/" + x.id, "PATCH", {
+                      status: "reviewed",
+                    });
+                    reload(rev + 1);
+                  } catch (e) {
+                    tell(e.message);
+                  }
+                }}
+              >
+                Mark reviewed
+              </button>
+            )}
           </p>
         ))
       ) : (
         <>
+          {kind === "offers" && (
+            <p className="notice">
+              Use the Amazon India page for the exact shade and size. Enter the
+              pack price in paise and the time you checked stock in UTC.
+              Verification expires after 24 hours.
+            </p>
+          )}
+          {kind === "mappings" && (
+            <p className="notice">
+              Choose two shades and record the source of your comparison. Review
+              both D65-2 measurements before marking the pair verified. A review
+              does not guarantee a match on skin.
+            </p>
+          )}
           <label>
             Record
             <select value={id} onChange={(e) => pick(e.target.value)}>
               <option value="">Add new</option>
               {list.map((x) => (
                 <option key={x.id} value={x.id}>
-                  {x.name || x.id}
+                  {kind === "offers" && references
+                    ? [x.asin, x.verification, references.get(x.shadeId)].join(
+                        " · ",
+                      )
+                    : kind === "mappings" && references
+                      ? [
+                          x.verification,
+                          references.get(x.sourceShadeId),
+                          references.get(x.targetShadeId),
+                        ].join(" ↔ ")
+                      : x.name
+                        ? x.name + " · " + x.id
+                        : x.id}
                 </option>
               ))}
             </select>
@@ -292,18 +505,50 @@ export function Admin({ user }) {
             {resources[kind].split(" ").map((k) => (
               <label key={k}>
                 {k}
-                <input
-                  name={k}
-                  required={k !== "asin"}
-                  type={
-                    ["url", "image", "logo", "website"].includes(k)
-                      ? "url"
-                      : "text"
-                  }
-                  defaultValue={list.find((x) => x.id === id)?.[k]}
-                />
+                {(kind === "offers" && k === "shadeId") ||
+                (kind === "mappings" && k.endsWith("ShadeId")) ? (
+                  <select
+                    key={String(!!references)}
+                    name={k}
+                    required
+                    defaultValue={selected?.[k] || ""}
+                  >
+                    <option value="">Choose a shade</option>
+                    {references &&
+                      Array.from(references, ([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                  </select>
+                ) : options[k] ? (
+                  <select name={k} defaultValue={selected?.[k]}>
+                    {options[k].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    placeholder={hints[k]}
+                    name={k}
+                    required={k !== "asin" && k !== "evidence"}
+                    type={
+                      ["url", "image", "logo", "website"].includes(k)
+                        ? "url"
+                        : "text"
+                    }
+                    defaultValue={selected?.[k]}
+                  />
+                )}
               </label>
             ))}
+            {kind === "offers" && (
+              <label className="check">
+                <input name="variantConfirmed" type="checkbox" />I checked the
+                exact brand, foundation, shade, size, price and availability on
+                this listing.
+              </label>
+            )}
             <button className="btn">Save record</button>
           </form>
         </>

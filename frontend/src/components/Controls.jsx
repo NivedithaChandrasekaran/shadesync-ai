@@ -96,7 +96,7 @@ export function Photo({ photo, setPhoto }) {
         </>
       ) : (
         <label
-          className="drop"
+          className="drop focus-within:outline-2"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -108,6 +108,7 @@ export function Photo({ photo, setPhoto }) {
           <span className="btn outlineBtn">Browse files</span>
           <input
             type="file"
+            aria-label="Upload photograph"
             className="sr-only"
             accept="image/jpeg,image/png,image/webp"
             onChange={(e) => {
@@ -121,14 +122,17 @@ export function Photo({ photo, setPhoto }) {
     </div>
   );
 }
-export function Picker({ choice, setChoice }) {
+export function Picker({ choice, setChoice, conversion = false }) {
   const [lists, set] = useState([[], [], []]),
     [error, fail] = useState("");
+  const [loaded, ready] = useState(false),
+    [attempt, retry] = useState(0);
   const { brand, foundation, shade } = choice;
   useEffect(() => {
     if (!connected) return;
     let active = true;
     fail("");
+    ready(false);
     const paths = [
       "/brands",
       brand && "/foundations?brandId=" + encodeURIComponent(brand),
@@ -138,7 +142,12 @@ export function Picker({ choice, setChoice }) {
     set([[], [], []]);
     Promise.all(paths.map((path) => (path ? api(path) : [])))
       .then((items) => {
-        if (active) set(items);
+        if (active) {
+          if (conversion)
+            items[2] = items[2].filter((x) => x.protocol === "D65-2");
+          set(items);
+          ready(true);
+        }
       })
       .catch((e) => {
         if (active) fail(e.message);
@@ -146,7 +155,7 @@ export function Picker({ choice, setChoice }) {
     return () => {
       active = false;
     };
-  }, [brand, foundation]);
+  }, [brand, foundation, conversion, attempt]);
   return (
     <div>
       {["Brand", "Foundation", "Shade"].map((name, i) => (
@@ -176,7 +185,31 @@ export function Picker({ choice, setChoice }) {
           </select>
         </label>
       ))}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          <button
+            type="button"
+            className="textBtn"
+            onClick={() => retry(attempt + 1)}
+          >
+            Retry catalogue
+          </button>
+        </p>
+      )}
+      {loaded && !lists[0].length && (
+        <p role="status">No brands are in the catalogue yet.</p>
+      )}
+      {loaded && brand && !lists[1].length && (
+        <p role="status">No foundations are listed for this brand.</p>
+      )}
+      {loaded && foundation && !lists[2].length && (
+        <p role="status">
+          {conversion
+            ? "No verified D65 measurements for this product. Choose another foundation."
+            : "No verified shades for this foundation."}
+        </p>
+      )}
       <Notice>
         Verified shades will appear when the catalogue is connected.
       </Notice>
