@@ -45,12 +45,12 @@ export async function smoke(origin, promote, photo) {
     await page.getByText("₹500", { exact: true }).click();
     await page.getByText("Register", { exact: true }).click();
     await page.waitForURL("**/profile");
-    await page.getByText("₹1,000", { exact: true }).click();
+    await expect(page.getByLabel("Custom budget")).toHaveCount(0);
     await page.getByText("Save profile").click();
     await expect(page.getByText("Profile updated.")).toBeVisible();
     await promote();
     await page.reload();
-    await expect(page.locator("input[type=number]")).toHaveValue("1000");
+    await expect(page.locator("[name=name]")).toHaveValue("Smoke Test");
     await page.locator('nav a[href="/admin"]').click();
     await expect(
       page.getByRole("heading", { name: "Catalogue admin" }),
@@ -152,9 +152,10 @@ export async function smoke(origin, promote, photo) {
       await buyer.locator("[name=password]").fill(password);
       await buyer.getByRole("button", { name: "Log in" }).press("Enter");
       await buyer.waitForURL("**/profile");
-      await expect(buyer.getByLabel("Custom budget")).toHaveValue("500");
+      await expect(buyer.getByLabel("Custom budget")).toHaveCount(0);
       await expect(buyer.getByLabel(/Keep future/)).toBeChecked();
       await buyer.goto(origin + "/find");
+      await expect(buyer.getByLabel("Custom budget")).toHaveValue("500");
       await buyer.locator("input[type=file]").setInputFiles({
         name: "fixture.png",
         mimeType: "image/png",

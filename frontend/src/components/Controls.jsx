@@ -144,7 +144,11 @@ export function Picker({ choice, setChoice, conversion = false }) {
       .then((items) => {
         if (active) {
           if (conversion)
-            items[2] = items[2].filter((x) => x.protocol === "D65-2");
+            items[2] = items[2].filter(
+              (x) =>
+                x.protocol === "D65-2" ||
+                (x.protocol === "sRGB" && x.verification === "reference"),
+            );
           set(items);
           ready(true);
         }
@@ -158,6 +162,14 @@ export function Picker({ choice, setChoice, conversion = false }) {
   }, [brand, foundation, conversion, attempt]);
   return (
     <div>
+      {lists[0].some(
+        (x) => x.developmentOnly && x.description === "Digital swatch",
+      ) && (
+        <p className="notice">
+          Local catalogue · Digital swatches from Makeup API. Colours are
+          estimates and availability varies.
+        </p>
+      )}
       {["Brand", "Foundation", "Shade"].map((name, i) => (
         <label key={name}>
           {name}
@@ -198,7 +210,10 @@ export function Picker({ choice, setChoice, conversion = false }) {
         </p>
       )}
       {loaded && !lists[0].length && (
-        <p role="status">No brands are in the catalogue yet.</p>
+        <p role="status">
+          The catalogue is empty. You can still use Find My Shade for a skin
+          colour estimate.
+        </p>
       )}
       {loaded && brand && !lists[1].length && (
         <p role="status">No foundations are listed for this brand.</p>

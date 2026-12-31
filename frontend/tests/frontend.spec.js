@@ -33,15 +33,16 @@ for (const width of [360, 768, 1440]) {
     }
     await page.locator(".login").click();
     await page.getByText("Create account").click();
-    await expect(page.locator("input[type=password]")).toBeDisabled();
+    await expect(page.getByText(/This is a design preview/)).toBeVisible();
     await page.goto("/admin");
     await expect(page.getByText("Administrator access required")).toBeVisible();
   });
 }
 test("Guest budget, private photo preview and rejection", async ({ page }) => {
   await page.goto("/profile");
+  await expect(page.getByText("Save budget")).toHaveCount(0);
+  await page.goto("/find");
   await page.getByText("₹1,000").click();
-  await page.getByText("Save budget").click();
   await page.reload();
   await page.locator('nav a[href="/find"]').click();
   await expect(page.locator("input[type=number]")).toHaveValue("1000");

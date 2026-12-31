@@ -1,3 +1,4 @@
+import { comparable, localReferences } from "./visibility.js";
 import { Brand, Foundation, Offer, Shade } from "./models.js";
 import { fail, found, id, send } from "./shared.js";
 
@@ -124,23 +125,24 @@ export function offerRoutes(api) {
     const shade = found(
       await Shade.findOne({
         _id: id.parse(req.params.id),
-        verification: "verified",
-        protocol: "D65-2",
+        ...comparable,
       }),
     );
     const product = found(await Foundation.findById(shade.foundationId));
     const brand = found(await Brand.findById(product.brandId));
-    const offers = await resolveOffers(
-      [shade],
-      new Map([[product.id, product]]),
-      new Map([[brand.id, brand]]),
-    );
+    const offers = localReferences
+      ? new Map()
+      : await resolveOffers(
+          [shade],
+          new Map([[product.id, product]]),
+          new Map([[brand.id, brand]]),
+        );
     send(res, {
       shadeId: shade.id,
       foundationId: product.id,
       size: product.size,
       canBuy: false,
-      offerStatus: "unverified",
+      offerStatus: localReferences ? "reference" : "unverified",
       ...offers.get(shade.id),
     });
   });

@@ -33,7 +33,7 @@ const cards = [
     IndianRupee,
     "Set your budget",
     "Pick your price limit in rupees before exploring shades.",
-    "/profile",
+    "/find",
   ],
 ];
 const faq = [

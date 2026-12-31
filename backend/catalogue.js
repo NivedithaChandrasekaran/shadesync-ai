@@ -1,3 +1,4 @@
+import { visibleShade } from "./visibility.js";
 import { amazonVariant, reviewOffer, offerRoutes } from "./offers.js";
 import { z } from "zod";
 import {
@@ -165,7 +166,7 @@ export function catalogue(api, identify) {
   for (const [path, model, filter] of [
     ["brands", Brand, {}],
     ["foundations", Foundation, {}],
-    ["shades", Shade, { verification: "verified" }],
+    ["shades", Shade, visibleShade],
   ]) {
     api.get("/" + path, async (req, res) =>
       list(
@@ -187,7 +188,7 @@ export function catalogue(api, identify) {
   api.get("/foundations/:id/shades", (req, res) =>
     list(req, res, Shade, {
       foundationId: id.parse(req.params.id),
-      verification: "verified",
+      ...visibleShade,
     }),
   );
   api.use("/admin", identify, (req, res, next) => {
@@ -234,7 +235,7 @@ export function catalogue(api, identify) {
     ["shades", Shade],
   ]) {
     const path = "/users/saved/" + kind;
-    const visible = kind === "shades" ? { verification: "verified" } : {};
+    const visible = kind === "shades" ? visibleShade : {};
     api.get(path, identify, (req, res) =>
       list(req, res, model, { ...visible, _id: { $in: req.user[kind] } }),
     );
@@ -271,7 +272,7 @@ export function catalogue(api, identify) {
       await Shade.exists({
         _id: data.shadeId,
         foundationId: data.foundationId,
-        verification: "verified",
+        ...visibleShade,
       }),
     );
     const feedback = await transaction(async () => {

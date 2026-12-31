@@ -1,3 +1,4 @@
+import { comparable, localReferences } from "./visibility.js";
 import { resolveOffers } from "./offers.js";
 import { z } from "zod";
 import {
@@ -33,7 +34,7 @@ function evidence(pair, shade, distance) {
     ? "reviewed"
     : "conflict";
 }
-export const comparable = { verification: "verified", protocol: "D65-2" };
+export { comparable };
 export async function rank(analysis, budget, call, source = null) {
   const pairs = source ? await evidenceFor(source.shade) : new Map();
   const excluded =
@@ -49,6 +50,7 @@ export async function rank(analysis, budget, call, source = null) {
       : {}),
   }).lean();
   const result = {
+    referenceOnly: localReferences,
     maxBudgetPaise: budget,
     bestShadeMatch: null,
     bestBudgetMatch: null,
@@ -74,7 +76,9 @@ export async function rank(analysis, budget, call, source = null) {
   });
   const lines = new Map(products.map((p) => [p.id, p]));
   const names = new Map(brands.map((b) => [b.id, b]));
-  const prices = await resolveOffers(shades, lines, names);
+  const prices = localReferences
+    ? new Map()
+    : await resolveOffers(shades, lines, names);
   const rows = [];
   for (let i = 0; i < shades.length; i += 1000) {
     const batch = shades.slice(i, i + 1000);

@@ -1,3 +1,4 @@
+import { visibleShade } from "./visibility.js";
 import { z } from "zod";
 import { rateLimit } from "express-rate-limit";
 import { Shade, Foundation, Brand, histories } from "./models.js";
@@ -19,7 +20,7 @@ async function convert(
   call,
 ) {
   const shade = found(
-    await Shade.findOne({ _id: sourceShadeId, verification: "verified" }),
+    await Shade.findOne({ _id: sourceShadeId, ...visibleShade }),
   );
   if (shade.protocol !== comparable.protocol)
     fail(

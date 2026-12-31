@@ -180,6 +180,7 @@ const rupees = (paise) =>
     minimumFractionDigits: 0,
   }).format(paise / 100);
 const statusText = {
+  reference: "Digital reference · No purchase link",
   out_of_stock: "Out of stock",
   unknown: "Stock unconfirmed",
   stale: "Price check expired",
@@ -392,7 +393,9 @@ export function Results({ result }) {
   ];
   const all = groups.flatMap((k) => result[k] || []);
   const [price, setPrice] = useState("");
-  const fields = ["brand", "undertone", "type", "finish"];
+  const fields = result.referenceOnly
+    ? ["brand"]
+    : ["brand", "undertone", "type", "finish"];
   const visible = (x) =>
     fields.every((k) => !filters[k] || filters[k] === x[k]) &&
     (!price || (x.pricePaise != null && x.pricePaise <= Number(price) * 100));
@@ -402,6 +405,13 @@ export function Results({ result }) {
   return (
     <section>
       <h2>{result.source ? "Shade comparison" : "Your recommendations"}</h2>
+      {result.referenceOnly && (
+        <p className="notice">
+          Local test catalogue · Ranked by digital swatch colour from Makeup
+          API. Check a physical swatch before buying. No prices or stock have
+          been verified.
+        </p>
+      )}
       {result.savedEstimate && (
         <p>
           Saved estimate · {result.savedEstimate.depth} ·{" "}
@@ -418,9 +428,14 @@ export function Results({ result }) {
             </div>
           </div>
           <p>
-            Lower ΔE00 means a closer measured colour. Compatibility counts
-            matching undertone and depth labels, one point each. Check a swatch
-            before buying.
+            Lower ΔE00 means a closer colour.{" "}
+            {!result.referenceOnly && (
+              <>
+                Compatibility counts matching undertone and depth labels, one
+                point each.{" "}
+              </>
+            )}
+            Check a swatch before buying.
           </p>
           {!all.length && (
             <p role="status">
@@ -491,17 +506,19 @@ export function Results({ result }) {
                 </select>
               </label>
             ))}
-            <label>
-              Maximum price (₹)
-              <input
-                type="number"
-                min="1"
-                max="1000000"
-                placeholder="All prices"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-              />
-            </label>
+            {!result.referenceOnly && (
+              <label>
+                Maximum price (₹)
+                <input
+                  type="number"
+                  min="1"
+                  max="1000000"
+                  placeholder="All prices"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                />
+              </label>
+            )}
             <label>
               Sort by
               <select onChange={(e) => order(e.target.value)}>
@@ -510,15 +527,20 @@ export function Results({ result }) {
                   pricePaise: "Lowest price",
                   compatibilityScore: "Highest compatibility",
                   brand: "Brand name",
-                }).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
+                })
+                  .filter(
+                    ([k]) =>
+                      !result.referenceOnly || ["deltaE", "brand"].includes(k),
+                  )
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
               </select>
             </label>
           </div>
-          {result.maxBudgetPaise && (
+          {!result.referenceOnly && result.maxBudgetPaise && (
             <BudgetSummary
               eligible={eligible}
               cap={result.maxBudgetPaise}
@@ -546,7 +568,9 @@ export function Results({ result }) {
                     [
                       "Within budget",
                       "Above budget",
-                      "Price unconfirmed",
+                      result.referenceOnly
+                        ? "Closest digital swatches"
+                        : "Price unconfirmed",
                       "Out of stock",
                     ][i]
                   }
@@ -570,47 +594,58 @@ export function Results({ result }) {
                         <Swatch rgb={x.rgb} />
                         <h3>{x.brand}</h3>
                       </div>
-                      {result.source && (
-                        <>
-                          <p className="eyebrow">{evidenceLabels[x.mapping]}</p>
-                          <p>
-                            ΔE00 {x.deltaE} · Compatibility{" "}
-                            {x.compatibilityScore}/2
-                          </p>
-                          <p>{x.compatibility}</p>
-                        </>
+                      {result.referenceOnly ? (
+                        <p>Colour distance ΔE00 · {x.deltaE}</p>
+                      ) : (
+                        result.source && (
+                          <>
+                            <p className="eyebrow">
+                              {evidenceLabels[x.mapping]}
+                            </p>
+                            <p>
+                              ΔE00 {x.deltaE} · Compatibility{" "}
+                              {x.compatibilityScore}/2
+                            </p>
+                            <p>{x.compatibility}</p>
+                          </>
+                        )
                       )}
                       <p>
                         {x.foundation} · {x.name} {x.code}
                       </p>
-                      <p>
-                        {x.pricePaise != null
-                          ? rupees(x.pricePaise)
-                          : "Price unknown"}{" "}
-                        · {x.size}
-                      </p>
-                      {x.overBudgetPaise > 0 && (
-                        <p>
-                          <strong>
-                            {rupees(x.overBudgetPaise)} over budget
-                          </strong>
-                        </p>
+                      {!result.referenceOnly && (
+                        <>
+                          {" "}
+                          <p>
+                            {x.pricePaise != null
+                              ? rupees(x.pricePaise)
+                              : "Price unknown"}{" "}
+                            · {x.size}
+                          </p>
+                          {x.overBudgetPaise > 0 && (
+                            <p>
+                              <strong>
+                                {rupees(x.overBudgetPaise)} over budget
+                              </strong>
+                            </p>
+                          )}
+                          <details>
+                            <summary>View details</summary>
+                            {x.undertone} · {x.depth} · {x.type} · {x.finish}
+                            {!result.source && (
+                              <p>
+                                ΔE00 {x.deltaE} · {x.compatibility}
+                              </p>
+                            )}
+                            {x.checkedAt && (
+                              <p>
+                                Price checked{" "}
+                                {new Date(x.checkedAt).toLocaleString("en-IN")}
+                              </p>
+                            )}
+                          </details>
+                        </>
                       )}
-                      <details>
-                        <summary>View details</summary>
-                        {x.undertone} · {x.depth} · {x.type} · {x.finish}
-                        {!result.source && (
-                          <p>
-                            ΔE00 {x.deltaE} · {x.compatibility}
-                          </p>
-                        )}
-                        {x.checkedAt && (
-                          <p>
-                            Price checked{" "}
-                            {new Date(x.checkedAt).toLocaleString("en-IN")}
-                          </p>
-                        )}
-                      </details>
                       {matching && (
                         <Link
                           className="textBtn"
@@ -624,7 +659,7 @@ export function Results({ result }) {
                           Try this shade
                         </Link>
                       )}
-                      <Purchase offer={x} />
+                      {!result.referenceOnly && <Purchase offer={x} />}
                     </article>
                   ))}
                 </div>
@@ -822,6 +857,19 @@ export default function Studio({
               <p className="notice">
                 {tryOn ? "Virtual try-on" : "Photo analysis"} is offline. Photos
                 stay in this tab.
+              </p>
+            )}
+            {connected && enabled && (
+              <p role="status" className="notice">
+                {!convert && !photo
+                  ? "Choose a portrait to begin."
+                  : mode !== "find" && !choice.shade
+                    ? "Choose a brand, foundation and shade."
+                    : !convert && !consent
+                      ? "Tick the consent box to continue."
+                      : !tryOn && !budget
+                        ? "Choose a budget to continue."
+                        : ""}
               </p>
             )}
             <button

@@ -1,0 +1,13 @@
+ShadeSync AI for Windows 11 x64
+
+1. Extract the whole ZIP to a new folder. Keep the Windows launchers with compose.yaml.
+2. Stop any previous ShadeSync or Vite terminal with Ctrl+C.
+3. Install Docker Desktop for Windows from https://www.docker.com/products/docker-desktop/ and start its Linux engine.
+4. Double-click Start-ShadeSync.cmd. Keep an internet connection during the first build for packages, MongoDB and AI model downloads. The browser opens after the database and AI service are ready.
+5. Use http://127.0.0.1:5173/register to create a local account. Pick a budget, enter a name, an email and a password of at least eight characters. Use a separate test password.
+6. In Shade Converter, try Maybelline, FIT ME! Matte + Poreless and any shade. For Find My Shade, use a well-lit front-facing portrait. Select your budget, tick consent and choose Analyse my photo. Choose Try this shade and confirm preview consent separately.
+7. Double-click Stop-ShadeSync.cmd to shut down. Accounts and saved previews stay in the local Docker volume. Log in again after restarting. Use Delete account in My Profile to remove your account and saved items.
+
+These containers use only the local database. No Render or Atlas credentials are needed. The local catalogue uses 148 digital references across nine products from four brands. The data comes from https://makeup-api.herokuapp.com/api/v1/products.json?product_type=foundation and each product has a source URL in backend/swatches.json. RGB values were converted to D65 2-degree CIELAB with scikit-image. These are digital estimates. Product wear, current stock and prices have not been verified. Local results are ranked by colour without purchase links. Budget filters require reviewed listings.
+
+If the browser does not open, check the message in the launcher window. Make sure Docker Desktop is ready, port 5173 is free and you have extracted all files. In a terminal in this folder, docker compose logs --tail 30 shows startup diagnostics.

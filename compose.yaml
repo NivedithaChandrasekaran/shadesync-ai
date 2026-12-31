@@ -1,0 +1,35 @@
+name: shadesync-local
+services:
+  db:
+    image: mongo:7.0.24
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - local-data:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - 'if (!db.hello().isWritablePrimary) { try { rs.initiate({_id:"rs0",members:[{_id:0,host:"db:27017"}]}) } catch (e) {} quit(1) }'
+      interval: 5s
+      timeout: 10s
+      retries: 35
+  app:
+    build: .
+    command: ["node", "release.js", "--local"]
+    environment:
+      NODE_ENV: development
+      MONGODB_URI: mongodb://db:27017/shadesync_local?replicaSet=rs0
+    ports:
+      - "127.0.0.1:5173:10000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:10000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 35
+volumes:
+  local-data:

@@ -88,10 +88,14 @@ export const Shade = model(
     undertone: str,
     depth: str,
     rgb: [Number],
-    protocol: { type: String, enum: ["unknown", "D65-2"], default: "unknown" },
+    protocol: {
+      type: String,
+      enum: ["unknown", "D65-2", "sRGB"],
+      default: "unknown",
+    },
     lab: [Number],
     source: str,
-    verification: review,
+    verification: { ...review, enum: [...review.enum, "reference"] },
     revision: { type: Number, default: 1 },
   },
   [
@@ -204,6 +208,9 @@ export async function connect(uri) {
 export const transaction = (fn) => mongoose.connection.transaction(fn);
 
 export async function checkProductionCatalogue() {
-  if (await Brand.exists({ developmentOnly: true }))
+  if (
+    (await Brand.exists({ developmentOnly: true })) ||
+    (await Shade.exists({ verification: "reference" }))
+  )
     throw Error("Development catalogue detected");
 }

@@ -22,3 +22,4 @@ ai-service/**
 !ai-service/requirements.txt
 **/.env*
 **/node_modules/
+!backend/swatches.json

@@ -422,3 +422,23 @@ input {
     flex-direction: column;
   }
 }
+
+input:not([type="checkbox"], [type="file"]),
+select,
+textarea,
+option {
+  color-scheme: light;
+  color: #302522;
+  caret-color: #302522;
+  -webkit-text-fill-color: #302522;
+}
+input::placeholder {
+  color: #71625e;
+  -webkit-text-fill-color: #71625e;
+}
+input:autofill {
+  -webkit-text-fill-color: #302522;
+}
+.notice:empty {
+  display: none;
+}

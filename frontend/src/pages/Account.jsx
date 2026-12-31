@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, connected } from "../services/api";
-import { Notice, Budget, usePreview } from "../components/Controls";
+import { Budget, usePreview } from "../components/Controls";
 import { Results } from "./Studio";
 function SavedPreview({ row }) {
   const [image, set] = useState(null),
@@ -152,7 +152,7 @@ export function History({ user }) {
           <Link className="btn" to="/login">
             Log in
           </Link>{" "}
-          <Link className="textBtn" to="/profile">
+          <Link className="textBtn" to="/find">
             Set budget
           </Link>
         </div>
@@ -168,13 +168,10 @@ export function Account({ mode, user, setUser, setPhoto, budget, setBudget }) {
     [busy, wait] = useState(false);
   async function submit(e) {
     e.preventDefault();
-    if (profile && !user) {
-      tell("Budget saved for this tab.");
-      return;
-    }
+
     const values = Object.fromEntries(new FormData(e.currentTarget));
     if (profile) values.keepHistory = values.keepHistory === "on";
-    if (mode !== "login") values.maxBudgetPaise = +budget * 100;
+    if (register) values.maxBudgetPaise = +budget * 100;
     wait(true);
     try {
       const u = await api(
@@ -216,16 +213,32 @@ export function Account({ mode, user, setUser, setPhoto, budget, setBudget }) {
       <h1>
         {profile ? "My Profile" : register ? "Create account" : "Welcome back"}
       </h1>
-      <form key={user?.id} className="panel" onSubmit={submit}>
-        {profile && !user ? (
+      {profile && !user ? (
+        <div className="panel">
+          <h3>Keep your shades and previews together</h3>
           <p>
-            Guest preferences apply to this tab.{" "}
-            <Link className="textBtn" to="/login">
-              Log in
-            </Link>
+            Log in to see your saved shades, previews and previous analyses.
           </p>
-        ) : (
-          <fieldset disabled={!connected}>
+          <Link className="btn" to="/login">
+            Log in
+          </Link>{" "}
+          <Link className="textBtn" to="/register">
+            Create account
+          </Link>
+        </div>
+      ) : !connected ? (
+        <div className="panel">
+          <p>
+            This is a design preview. To use accounts, open Start-ShadeSync.cmd
+            from the project folder with Docker Desktop running.
+          </p>
+          <Link className="textBtn" to={register ? "/login" : "/register"}>
+            {register ? "Log in" : "Create account"}
+          </Link>
+        </div>
+      ) : (
+        <form key={user?.id} className="panel" onSubmit={submit}>
+          <fieldset>
             {mode !== "login" && (
               <label>
                 Name
@@ -249,7 +262,7 @@ export function Account({ mode, user, setUser, setPhoto, budget, setBudget }) {
             </label>
             {!profile && (
               <label>
-                Password
+                Password{register && " (at least 8 characters)"}
                 <input
                   type="password"
                   name="password"
@@ -260,40 +273,34 @@ export function Account({ mode, user, setUser, setPhoto, budget, setBudget }) {
               </label>
             )}
           </fieldset>
-        )}
-        {mode !== "login" && <Budget budget={budget} setBudget={setBudget} />}
-        {profile && user && (
-          <label className="check">
-            <input
-              type="checkbox"
-              name="keepHistory"
-              defaultChecked={user.keepHistory}
-            />
-            Keep future shade analysis and recommendation history
-          </label>
-        )}
-        {!profile && (
-          <Notice>
-            Account services are offline. Sign-in and registration will open
-            when connected.
-          </Notice>
-        )}
-        <button disabled={busy || (!profile && !connected)} className="btn">
-          {profile
-            ? user
-              ? "Save profile"
-              : "Save budget"
-            : register
-              ? "Register"
-              : "Log in"}
-        </button>
-        {!profile && (
-          <Link className="textBtn" to={register ? "/login" : "/register"}>
-            {register ? "Log in" : "Create account"}
-          </Link>
-        )}
-        <p role="status">{msg}</p>
-      </form>
+          {register && <Budget budget={budget} setBudget={setBudget} />}
+          {profile && user && (
+            <label className="check">
+              <input
+                type="checkbox"
+                name="keepHistory"
+                defaultChecked={user.keepHistory}
+              />
+              Keep future shade analysis and recommendation history
+            </label>
+          )}
+          <button disabled={busy} className="btn">
+            {busy
+              ? "Please wait…"
+              : profile
+                ? "Save profile"
+                : register
+                  ? "Register"
+                  : "Log in"}
+          </button>
+          {!profile && (
+            <Link className="textBtn" to={register ? "/login" : "/register"}>
+              {register ? "Log in" : "Create account"}
+            </Link>
+          )}
+          <p role="status">{msg}</p>
+        </form>
+      )}
       {profile && user && (
         <>
           <h3>Saved foundations</h3>

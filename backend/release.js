@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { localReferences as local } from "./visibility.js";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { access } from "node:fs/promises";
@@ -6,7 +8,8 @@ import { createApp } from "./app.js";
 import { connect, checkProductionCatalogue } from "./models.js";
 
 const env = process.env;
-const visionToken = env.VISION_TOKEN;
+const token = () => randomBytes(48).toString("hex");
+const visionToken = local ? token() : env.VISION_TOKEN;
 const visionPort = 8010;
 const frontend = fileURLToPath(new URL("../frontend/dist/", import.meta.url));
 let worker,
@@ -40,7 +43,7 @@ async function ready() {
 
 try {
   if (
-    env.NODE_ENV !== "production" ||
+    (!local && env.NODE_ENV !== "production") ||
     !visionToken ||
     visionToken.length < 32 ||
     visionToken === env.JWT_SECRET ||
@@ -49,17 +52,31 @@ try {
     throw Error("Invalid production environment");
   await access(frontend + "index.html");
   const app = createApp({
-    origin: env.APP_ORIGIN || env.RENDER_EXTERNAL_URL,
-    production: true,
-    secret: env.JWT_SECRET,
+    origin: local
+      ? "http://127.0.0.1:5173"
+      : env.APP_ORIGIN || env.RENDER_EXTERNAL_URL,
+    production: !local,
+    secret: local ? token() : env.JWT_SECRET,
     visionToken,
     visionPort,
     frontend,
     ready,
     proxyHops: Number(env.PROXY_HOPS || 0),
   });
-  await connect(env.MONGODB_URI);
-  await checkProductionCatalogue();
+  if (local) {
+    if (
+      !/^mongodb:\/\/(db|127\.0\.0\.1):\d+\/shadesync_local\?replicaSet=rs0$/.test(
+        env.MONGODB_URI,
+      )
+    )
+      throw Error("Use the local replica set");
+    await connect(env.MONGODB_URI);
+    const { seedLocalCatalogue } = await import("./local-catalogue.js");
+    await seedLocalCatalogue();
+  } else {
+    await connect(env.MONGODB_URI);
+    await checkProductionCatalogue();
+  }
   if (stopping) throw Error();
   // Never pass database credentials or the signing secret to the worker.
   worker = spawn("python", ["server.py"], {
@@ -77,8 +94,13 @@ try {
   worker.once("error", () => shutdown(1));
   worker.once("exit", () => shutdown(1));
   server = app.listen(Number(env.PORT || 10000), "0.0.0.0");
+  if (local)
+    server.once("listening", () =>
+      console.log("Local ShadeSync at http://127.0.0.1:5173"),
+    );
   server.once("error", () => shutdown(1));
-} catch {
+} catch (err) {
+  if (local) console.error(err.message);
   console.error(
     "Release startup failed. Check the build, HTTPS origin, secrets, replica set and catalogue.",
   );
